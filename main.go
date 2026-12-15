@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -8,6 +9,47 @@ import (
 	"net/url"
 	"os"
 )
+
+type APIResponse struct {
+	Data Data `json:"data"`
+}
+
+type Data struct {
+	Timings Timings `json:"timings"`
+	Date    Date    `json:"date"`
+	Meta    Meta    `json:"meta"`
+}
+
+type Timings struct {
+	Fajr    string `json:"Fajr"`
+	Dhuhr   string `json:"Dhuhr"`
+	Asr     string `json:"Asr"`
+	Maghrib string `json:"Maghrib"`
+	Isha    string `json:"Isha"`
+}
+
+type Date struct {
+	Readable string `json:"readable"`
+	Hijri    Hijri  `json:"hijri"`
+}
+
+type Hijri struct {
+	Date  string     `json:"date"` 
+	Month HijriMonth `json:"month"`
+}
+
+type HijriMonth struct {
+	En string `json:"en"`
+}
+
+type Meta struct {
+	Timezone string `json:"timezone"`
+	Method   Method `json:"method"`
+}
+
+type Method struct {
+	Name string `json:"name"`
+}
 
 
 func main() {
@@ -38,6 +80,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Println(string(body))
+	var r APIResponse
+	err = json.Unmarshal(body, &r)
+	if err != nil {
+		fmt.Println("Could not parse JSON:", err)
+		os.Exit(1)
+	}
+
+	fmt.Println(r.Data.Timings.Fajr)        
+	fmt.Println(r.Data.Date.Readable)       
+	fmt.Println(r.Data.Date.Hijri.Date)     
+	fmt.Println(r.Data.Date.Hijri.Month.En) 
+	fmt.Println(r.Data.Meta.Timezone)       
+	fmt.Println(r.Data.Meta.Method.Name)    
 	
 }
