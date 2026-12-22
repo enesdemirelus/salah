@@ -8,9 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/signal"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -64,7 +62,6 @@ type Schedule struct {
 	Place    string
 	Date     string
 	Hijri    string
-	Location *time.Location
 	Today    []Prayer
 	Tomorrow []Prayer
 }
@@ -72,9 +69,6 @@ type Schedule struct {
 const (
 	boldGreen  = "\x1b[1;32m"
 	reset      = "\x1b[0m"
-	clearLine  = "\x1b[K"
-	hideCursor = "\x1b[?25l"
-	showCursor = "\x1b[?25h"
 	dateFormat = "02-01-2006"
 )
 
@@ -162,15 +156,9 @@ func loadSchedule(location string) (Schedule, error) {
 		Place:    place,
 		Date:     local.Format("2 Jan 2006"),
 		Hijri:    hijri.Day + " " + hijri.Month.En + " " + hijri.Year,
-		Location: zone,
 		Today:    prayers(today.Timings),
 		Tomorrow: prayers(tomorrow.Timings),
 	}, nil
-}
-
-func (s Schedule) expired(now time.Time) bool {
-	isha := s.Today[len(s.Today)-1].Time
-	return now.After(isha) && now.In(s.Location).Format("2 Jan 2006") != s.Date
 }
 
 func (s Schedule) currentAndNext(now time.Time) (int, Prayer) {
@@ -187,9 +175,33 @@ func (s Schedule) currentAndNext(now time.Time) (int, Prayer) {
 	return len(s.Today) - 1, s.Tomorrow[len(s.Tomorrow)-1]
 }
 
+func plural(n int, unit string) string {
+	if n == 1 {
+		return "1 " + unit
+	}
+	return fmt.Sprintf("%d %ss", n, unit)
+}
+
 func countdown(d time.Duration) string {
-	seconds := max(0, int((d+time.Second-1)/time.Second))
-	return fmt.Sprintf("%02d:%02d:%02d", seconds/3600, seconds/60%60, seconds%60)
+	seconds := max(0, int(d/time.Second))
+	hours, minutes, seconds := seconds/3600, seconds/60%60, seconds%60
+
+	var parts []string
+	if hours > 0 {
+		parts = append(parts, plural(hours, "hour"))
+	}
+	if minutes > 0 {
+		parts = append(parts, plural(minutes, "minute"))
+	}
+	if seconds > 0 || len(parts) == 0 {
+		parts = append(parts, plural(seconds, "second"))
+	}
+
+	last := len(parts) - 1
+	if last == 0 {
+		return parts[0]
+	}
+	return strings.Join(parts[:last], ", ") + " and " + parts[last]
 }
 
 func render(s Schedule, now time.Time, color bool) []string {
@@ -220,42 +232,6 @@ func isTerminal(f *os.File) bool {
 	return err == nil && info.Mode()&os.ModeCharDevice != 0
 }
 
-func run(location string, schedule Schedule) {
-	stop := make(chan os.Signal, 1)
-	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-
-	fmt.Print(hideCursor)
-	defer fmt.Print(showCursor)
-
-	var retryAt time.Time
-	drawn := 0
-	for {
-		now := time.Now()
-		if schedule.expired(now) && now.After(retryAt) {
-			fresh, err := loadSchedule(location)
-			if err == nil {
-				schedule = fresh
-			} else {
-				retryAt = time.Now().Add(30 * time.Second)
-			}
-			now = time.Now()
-		}
-
-		if drawn > 0 {
-			fmt.Printf("\x1b[%dA", drawn)
-		}
-		lines := render(schedule, now, true)
-		fmt.Print("\r" + strings.Join(lines, clearLine+"\n") + clearLine + "\n")
-		drawn = len(lines)
-
-		select {
-		case <-stop:
-			return
-		case <-time.After(time.Until(now.Truncate(time.Second).Add(time.Second))):
-		}
-	}
-}
-
 func main() {
 	location := flag.String("location", "", "Location to check the prayer times.")
 	flag.Parse()
@@ -266,10 +242,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	if !isTerminal(os.Stdout) {
-		fmt.Println(strings.Join(render(schedule, time.Now(), false), "\n"))
-		return
-	}
-
-	run(*location, schedule)
+	lines := render(schedule, time.Now(), isTerminal(os.Stdout))
+	fmt.Println(strings.Join(lines, "\n") + "\n")
 }
