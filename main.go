@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 type APIResponse struct {
@@ -122,6 +123,56 @@ func prayers(t Timings) []Prayer {
 	}
 }
 
+var smallWords = map[string]bool{
+	"al": true, "da": true, "de": true, "del": true, "do": true, "dos": true,
+	"of": true, "on": true, "the": true, "upon": true,
+}
+
+var acronyms = map[string]bool{
+	"dc": true, "nyc": true, "uae": true, "uk": true, "usa": true,
+}
+
+func capitalize(word string) string {
+	letters := []rune(word)
+	if len(letters) > 0 {
+		letters[0] = unicode.ToUpper(letters[0])
+	}
+	return string(letters)
+}
+
+func formatPlace(location string) string {
+	if utf8.RuneCountInString(location) > 3 && location == strings.ToUpper(location) {
+		location = strings.ToLower(location)
+	}
+
+	words := strings.Fields(location)
+	for i, word := range words {
+		if word != strings.ToLower(word) {
+			continue
+		}
+
+		name := strings.TrimRight(word, ",")
+		endsPart := i == len(words)-1 || name != word
+		isCode := i > 0 && endsPart && utf8.RuneCountInString(name) == 2
+
+		switch {
+		case acronyms[name] || isCode:
+			words[i] = strings.ToUpper(word)
+		case i > 0 && smallWords[name]:
+			continue
+		default:
+			parts := strings.Split(word, "-")
+			for j, part := range parts {
+				if j == 0 || !smallWords[part] {
+					parts[j] = capitalize(part)
+				}
+			}
+			words[i] = strings.Join(parts, "-")
+		}
+	}
+	return strings.Join(words, " ")
+}
+
 func loadSchedule(location string) (Schedule, error) {
 	now := time.Now()
 	today, err := fetchDay(location, now)
@@ -147,7 +198,7 @@ func loadSchedule(location string) (Schedule, error) {
 		return Schedule{}, err
 	}
 
-	place := location
+	place := formatPlace(location)
 	if place == "" {
 		place = "Chicago"
 	}
