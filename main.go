@@ -76,7 +76,7 @@ const (
 
 var client = &http.Client{Timeout: 10 * time.Second}
 
-func fetchDay(location string, day time.Time) (Data, error) {
+func fetchDay(location string, config Config, day time.Time) (Data, error) {
 	date := day.Format(dateFormat)
 
 	var apiURL string
@@ -85,7 +85,7 @@ func fetchDay(location string, day time.Time) (Data, error) {
 	} else {
 		apiURL = "https://api.aladhan.com/v1/timings/" + date + "?latitude=41.88&longitude=-87.63"
 	}
-	apiURL += "&iso8601=true"
+	apiURL += fmt.Sprintf("&method=%d&school=%d&iso8601=true", config.Method, config.School)
 
 	resp, err := client.Get(apiURL)
 	if err != nil {
@@ -173,9 +173,9 @@ func formatPlace(location string) string {
 	return strings.Join(words, " ")
 }
 
-func loadSchedule(location string) (Schedule, error) {
+func loadSchedule(location string, config Config) (Schedule, error) {
 	now := time.Now()
-	today, err := fetchDay(location, now)
+	today, err := fetchDay(location, config, now)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -187,13 +187,13 @@ func loadSchedule(location string) (Schedule, error) {
 
 	local := now.In(zone)
 	if local.Format(dateFormat) != now.Format(dateFormat) {
-		today, err = fetchDay(location, local)
+		today, err = fetchDay(location, config, local)
 		if err != nil {
 			return Schedule{}, err
 		}
 	}
 
-	tomorrow, err := fetchDay(location, local.AddDate(0, 0, 1))
+	tomorrow, err := fetchDay(location, config, local.AddDate(0, 0, 1))
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -313,9 +313,16 @@ func isTerminal(f *os.File) bool {
 
 func main() {
 	location := flag.String("location", "", "Location to check the prayer times.")
+	setup := flag.Bool("setup", false, "Choose the calculation method and jurisprudence again.")
 	flag.Parse()
 
-	schedule, err := loadSchedule(*location)
+	config, err := resolveConfig(*setup)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
+
+	schedule, err := loadSchedule(*location, config)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
