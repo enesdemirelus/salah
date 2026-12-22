@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -76,16 +77,16 @@ const (
 
 var client = &http.Client{Timeout: 10 * time.Second}
 
-func fetchDay(location string, config Config, day time.Time) (Data, error) {
-	date := day.Format(dateFormat)
-
-	var apiURL string
-	if location != "" {
-		apiURL = "https://api.aladhan.com/v1/timingsByAddress/" + date + "?address=" + url.QueryEscape(location)
-	} else {
-		apiURL = "https://api.aladhan.com/v1/timings/" + date + "?latitude=41.88&longitude=-87.63"
+func fetchDay(place Place, config Config, day time.Time) (Data, error) {
+	query := url.Values{
+		"method":  {strconv.Itoa(config.Method)},
+		"school":  {strconv.Itoa(config.School)},
+		"iso8601": {"true"},
 	}
-	apiURL += fmt.Sprintf("&method=%d&school=%d&iso8601=true", config.Method, config.School)
+	for key, values := range place.Query {
+		query[key] = values
+	}
+	apiURL := "https://api.aladhan.com/v1/" + place.Endpoint + "/" + day.Format(dateFormat) + "?" + query.Encode()
 
 	resp, err := client.Get(apiURL)
 	if err != nil {
@@ -94,6 +95,9 @@ func fetchDay(location string, config Config, day time.Time) (Data, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
+		if place.Endpoint == "timingsByAddress" {
+			return Data{}, fmt.Errorf("could not get prayer times for %q, check the spelling or try again later (status: %s)", place.Name, resp.Status)
+		}
 		return Data{}, fmt.Errorf("API error, status: %s", resp.Status)
 	}
 
@@ -173,9 +177,9 @@ func formatPlace(location string) string {
 	return strings.Join(words, " ")
 }
 
-func loadSchedule(location string, config Config) (Schedule, error) {
+func loadSchedule(place Place, config Config) (Schedule, error) {
 	now := time.Now()
-	today, err := fetchDay(location, config, now)
+	today, err := fetchDay(place, config, now)
 	if err != nil {
 		return Schedule{}, err
 	}
@@ -187,25 +191,20 @@ func loadSchedule(location string, config Config) (Schedule, error) {
 
 	local := now.In(zone)
 	if local.Format(dateFormat) != now.Format(dateFormat) {
-		today, err = fetchDay(location, config, local)
+		today, err = fetchDay(place, config, local)
 		if err != nil {
 			return Schedule{}, err
 		}
 	}
 
-	tomorrow, err := fetchDay(location, config, local.AddDate(0, 0, 1))
+	tomorrow, err := fetchDay(place, config, local.AddDate(0, 0, 1))
 	if err != nil {
 		return Schedule{}, err
 	}
 
-	place := formatPlace(location)
-	if place == "" {
-		place = "Chicago"
-	}
-
 	hijri := today.Date.Hijri
 	return Schedule{
-		Place:    place,
+		Place:    place.Name,
 		Date:     local.Format("2 Jan 2006"),
 		Hijri:    hijri.Day + " " + hijri.Month.En + " " + hijri.Year,
 		Today:    prayers(today.Timings),
@@ -312,9 +311,14 @@ func isTerminal(f *os.File) bool {
 }
 
 func main() {
-	location := flag.String("location", "", "Location to check the prayer times.")
+	location := flag.String("location", "", "City to check the prayer times for. Detected from your IP address if empty.")
 	setup := flag.Bool("setup", false, "Choose the calculation method and jurisprudence again.")
 	flag.Parse()
+
+	if flag.NArg() > 0 {
+		fmt.Fprintln(os.Stderr, "Error: unexpected argument, put quotes around the city: salah -location \"san jose\"")
+		os.Exit(2)
+	}
 
 	config, err := resolveConfig(*setup)
 	if err != nil {
@@ -322,7 +326,13 @@ func main() {
 		os.Exit(1)
 	}
 
-	schedule, err := loadSchedule(*location, config)
+	place, err := resolvePlace(*location)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "Error:", err)
+		os.Exit(1)
+	}
+
+	schedule, err := loadSchedule(place, config)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "Error:", err)
 		os.Exit(1)
