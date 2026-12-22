@@ -136,15 +136,24 @@ func choose(input *bufio.Reader, title string, options []Option, selected int) (
 	}
 }
 
+func clearScreen() {
+	if isTerminal(os.Stdout) {
+		fmt.Print("\x1b[H\x1b[2J")
+	}
+}
+
 func runSetup(path string, config Config) (Config, error) {
 	input := bufio.NewReader(os.Stdin)
 
+	clearScreen()
 	fmt.Println("\n  Welcome to salah! Press Enter to keep the marked choice.")
 
 	method, err := choose(input, "Calculation method", methods, config.Method)
 	if err != nil {
 		return Config{}, err
 	}
+
+	clearScreen()
 	school, err := choose(input, "Jurisprudence", schools, config.School)
 	if err != nil {
 		return Config{}, err
@@ -155,6 +164,7 @@ func runSetup(path string, config Config) (Config, error) {
 		return Config{}, fmt.Errorf("could not save settings: %w", err)
 	}
 
+	clearScreen()
 	fmt.Printf("\n  %sAll set!%s\n", boldGreen, reset)
 	fmt.Println("  Method:        " + methods[indexOf(methods, method)].Name)
 	fmt.Println("  Jurisprudence: " + schools[indexOf(schools, school)].Name)
