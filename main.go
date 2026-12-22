@@ -227,33 +227,21 @@ func (s Schedule) currentAndNext(now time.Time) (int, Prayer) {
 	return len(s.Today) - 1, s.Tomorrow[len(s.Tomorrow)-1]
 }
 
-func plural(n int, unit string) string {
-	if n == 1 {
-		return "1 " + unit
-	}
-	return fmt.Sprintf("%d %ss", n, unit)
-}
-
 func countdown(d time.Duration) string {
 	seconds := max(0, int(d/time.Second))
 	hours, minutes, seconds := seconds/3600, seconds/60%60, seconds%60
 
 	var parts []string
 	if hours > 0 {
-		parts = append(parts, plural(hours, "hour"))
+		parts = append(parts, fmt.Sprintf("%dh", hours))
 	}
 	if minutes > 0 {
-		parts = append(parts, plural(minutes, "minute"))
+		parts = append(parts, fmt.Sprintf("%dm", minutes))
 	}
 	if seconds > 0 || len(parts) == 0 {
-		parts = append(parts, plural(seconds, "second"))
+		parts = append(parts, fmt.Sprintf("%ds", seconds))
 	}
-
-	last := len(parts) - 1
-	if last == 0 {
-		return parts[0]
-	}
-	return strings.Join(parts[:last], ", ") + " and " + parts[last]
+	return strings.Join(parts, " ")
 }
 
 func width(text string) int {
