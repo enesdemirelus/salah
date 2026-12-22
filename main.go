@@ -257,16 +257,16 @@ func width(text string) int {
 func render(s Schedule, now time.Time, color bool) []string {
 	current, next := s.currentAndNext(now)
 
-	header := []string{"  " + s.Place, "  " + s.Date + " · " + s.Hijri}
+	header := []string{s.Place, s.Date + " · " + s.Hijri}
 	var rows []string
 	for i, p := range s.Today {
 		marker := "  "
 		if i == current {
 			marker = "▸ "
 		}
-		rows = append(rows, marker+fmt.Sprintf("%-10s%s", p.Name, p.Time.Format("15:04")))
+		rows = append(rows, marker+fmt.Sprintf("%-10s%s", p.Name, p.Time.Format("15:04"))+"  ")
 	}
-	footer := []string{"  " + next.Name + " in " + countdown(next.Time.Sub(now))}
+	footer := []string{next.Name + " in " + countdown(next.Time.Sub(now))}
 
 	inner := 0
 	for _, section := range [][]string{header, rows, footer} {
@@ -274,11 +274,13 @@ func render(s Schedule, now time.Time, color bool) []string {
 			inner = max(inner, width(line))
 		}
 	}
-	inner += 3
+	inner += 4
 
 	border := strings.Repeat("─", inner)
 	boxed := func(line, style string) string {
-		padded := " " + line + strings.Repeat(" ", inner-1-width(line))
+		space := inner - width(line)
+		left := space / 2
+		padded := strings.Repeat(" ", left) + line + strings.Repeat(" ", space-left)
 		if style != "" {
 			padded = style + padded + reset
 		}
