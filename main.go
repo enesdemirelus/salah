@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"time"
+	"unicode"
 )
 
 type APIResponse struct {
@@ -204,27 +205,64 @@ func countdown(d time.Duration) string {
 	return strings.Join(parts[:last], ", ") + " and " + parts[last]
 }
 
-func render(s Schedule, now time.Time, color bool) []string {
-	current, next := s.currentAndNext(now)
-	divider := "  " + strings.Repeat("─", 21)
-
-	lines := []string{
-		"",
-		"  " + s.Place,
-		"  " + s.Date + " · " + s.Hijri,
-		divider,
-	}
-	for i, p := range s.Today {
-		row := fmt.Sprintf("%-10s%s", p.Name, p.Time.Format("15:04"))
-		if i != current {
-			lines = append(lines, "  "+row)
-		} else if color {
-			lines = append(lines, boldGreen+"▸ "+row+reset)
-		} else {
-			lines = append(lines, "▸ "+row)
+func width(text string) int {
+	n := 0
+	for _, r := range text {
+		if !unicode.Is(unicode.Mn, r) {
+			n++
 		}
 	}
-	return append(lines, divider, "  "+next.Name+" in "+countdown(next.Time.Sub(now)))
+	return n
+}
+
+func render(s Schedule, now time.Time, color bool) []string {
+	current, next := s.currentAndNext(now)
+
+	header := []string{"  " + s.Place, "  " + s.Date + " · " + s.Hijri}
+	var rows []string
+	for i, p := range s.Today {
+		marker := "  "
+		if i == current {
+			marker = "▸ "
+		}
+		rows = append(rows, marker+fmt.Sprintf("%-10s%s", p.Name, p.Time.Format("15:04")))
+	}
+	footer := []string{"  " + next.Name + " in " + countdown(next.Time.Sub(now))}
+
+	inner := 0
+	for _, section := range [][]string{header, rows, footer} {
+		for _, line := range section {
+			inner = max(inner, width(line))
+		}
+	}
+	inner += 3
+
+	border := strings.Repeat("─", inner)
+	boxed := func(line, style string) string {
+		padded := " " + line + strings.Repeat(" ", inner-1-width(line))
+		if style != "" {
+			padded = style + padded + reset
+		}
+		return "│" + padded + "│"
+	}
+
+	lines := []string{"╭" + border + "╮"}
+	for _, line := range header {
+		lines = append(lines, boxed(line, ""))
+	}
+	lines = append(lines, "├"+border+"┤")
+	for i, line := range rows {
+		style := ""
+		if color && i == current {
+			style = boldGreen
+		}
+		lines = append(lines, boxed(line, style))
+	}
+	lines = append(lines, "├"+border+"┤")
+	for _, line := range footer {
+		lines = append(lines, boxed(line, ""))
+	}
+	return append(lines, "╰"+border+"╯")
 }
 
 func isTerminal(f *os.File) bool {
@@ -243,5 +281,5 @@ func main() {
 	}
 
 	lines := render(schedule, time.Now(), isTerminal(os.Stdout))
-	fmt.Println(strings.Join(lines, "\n") + "\n")
+	fmt.Println("\n" + strings.Join(lines, "\n") + "\n")
 }
