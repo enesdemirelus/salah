@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"time"
 )
 
 type APIResponse struct {
@@ -57,8 +58,10 @@ func main() {
 	flag.Parse()
 
 	address := url.QueryEscape(*location)
+	now := time.Now()
+	date := now.Format("02-01-2006")
 
-	url := "https://api.aladhan.com/v1/timingsByAddress/14-12-2026?address=" + address
+	url := "https://api.aladhan.com/v1/timingsByAddress/" + date + "?address=" + address
 
 	resp, err := http.Get(url)
 
@@ -87,11 +90,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Println(r.Data.Timings.Fajr)        
-	fmt.Println(r.Data.Date.Readable)       
-	fmt.Println(r.Data.Date.Hijri.Date)     
-	fmt.Println(r.Data.Date.Hijri.Month.En) 
-	fmt.Println(r.Data.Meta.Timezone)       
-	fmt.Println(r.Data.Meta.Method.Name)    
+	fmt.Println("Fajr:",r.Data.Timings.Fajr)
+	fmt.Println("Dhuhr:",r.Data.Timings.Dhuhr) 
+	fmt.Println("Asr:",r.Data.Timings.Asr) 
+	fmt.Println("Maghrib:",r.Data.Timings.Maghrib) 
+	fmt.Println("Isha:",r.Data.Timings.Isha)        
+ 
 	
 }
